@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+/models/
+/samples/
+/output/
+out*/
+runs/
+parts/
+paint_cache/
+review*/
+*.log
+vtrace/bin/*.exe
+dev/vc/vctrace/target/
+dev/refine/kaggle_data*/
+dev/sam/third_party/

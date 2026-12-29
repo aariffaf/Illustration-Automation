@@ -1,0 +1,27 @@
+# Small workspace to build VectorCraft's Image Trace crate (trace/ = unchanged copy of
+# storytold/vectorcraft v0.27.0 crates/trace, MIT OR Apache-2.0) with a command-line wrapper (cli/).
+[workspace]
+resolver = "3"
+members = ["trace", "cli"]
+
+[workspace.package]
+version = "0.27.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.100"
+
+[workspace.dependencies]
+craft-image-codecs = { git = "https://github.com/storytold/craft-libs", rev = "98f178f25fc331ed06c91f17f8c5dab3624b22d8" }
+craft-geom = { git = "https://github.com/storytold/craft-libs", rev = "98f178f25fc331ed06c91f17f8c5dab3624b22d8" }
+kurbo = { version = "0.13", features = ["serde"] }
+thiserror = "2"
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "tiff", "bmp", "tga"] }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[profile.release]
+lto = "thin"
+codegen-units = 16

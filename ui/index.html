@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vector Tracer</title>
+<style>
+  :root {
+    --bg: #f4f2ee; --panel: #ffffff; --ink: #1f2328; --muted: #6b7078; --line: #e2ded6;
+    --accent: #b8862b; --accent-ink: #ffffff; --view: #e9e6e0; --danger: #b42318; --warn-bg: #fff4d6; --warn-ink: #6b4e00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #17191c; --panel: #202327; --ink: #e8e6e3; --muted: #9aa0a8; --line: #33373d;
+            --accent: #d6a548; --accent-ink: #17191c; --view: #111315; --danger: #ff8a7a; --warn-bg: #3a2f10; --warn-ink: #f2d58a; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--ink); font: 14px/1.45 "Segoe UI", system-ui, sans-serif;
+         display: grid; grid-template-columns: 310px 1fr; }
+  aside { background: var(--panel); border-right: 1px solid var(--line); padding: 18px 16px; overflow-y: auto; }
+  h1 { font-size: 18px; margin: 0 0 2px; letter-spacing: .2px; }
+  .sub { color: var(--muted); font-size: 12px; margin-bottom: 16px; }
+  .drop { border: 2px dashed var(--line); border-radius: 10px; padding: 18px 10px; text-align: center;
+          cursor: pointer; color: var(--muted); transition: border-color .15s, background .15s; }
+  .drop.over, .drop:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+  .drop b { color: var(--ink); display: block; margin-bottom: 2px; }
+  .warn { background: var(--warn-bg); color: var(--warn-ink); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; margin-top: 10px; }
+  .field { margin-top: 16px; }
+  .field label { display: flex; justify-content: space-between; font-weight: 600; font-size: 13px; margin-bottom: 6px; }
+  .field label span { font-weight: 400; color: var(--muted); }
+  .hint { color: var(--muted); font-size: 11.5px; margin-top: 4px; }
+  select, input[type=range] { width: 100%; }
+  select { padding: 7px 8px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: inherit; }
+  input[type=range] { accent-color: var(--accent); }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; color: var(--ink); padding: 6px 0; font: inherit; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .check { display: flex; gap: 8px; align-items: center; margin-top: 14px; font-weight: 600; font-size: 13px; cursor: pointer; }
+  .check input { accent-color: var(--accent); width: 16px; height: 16px; }
+  .btn { display: block; width: 100%; margin-top: 18px; padding: 10px; border-radius: 8px; border: 0;
+         background: var(--accent); color: var(--accent-ink); font: 600 14px "Segoe UI", sans-serif; cursor: pointer; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); margin-top: 8px; }
+  .stats { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 12px; font-size: 12.5px; }
+  .stats div { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; }
+  .stats div span:first-child { color: var(--muted); white-space: nowrap; }
+  .stats div span:last-child, .stats div b { text-align: right; }
+  .sw { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; justify-content: flex-start !important; }
+  .sw i { width: 22px; height: 22px; border-radius: 4px; border: 1px solid var(--line); cursor: copy; }
+  .err { color: var(--danger); font-size: 12.5px; margin-top: 10px; white-space: pre-wrap; }
+  [hidden] { display: none !important; }
+
+  main { display: grid; grid-template-rows: auto 1fr; min-width: 0; }
+  .bar { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  .bar .seg { grid-template-columns: repeat(4, auto); }
+  .bar .seg button { padding: 6px 12px; }
+  .bar .grow { flex: 1; }
+  .bar .muted { color: var(--muted); font-size: 12.5px; }
+  .view { position: relative; overflow: hidden; background: var(--view); cursor: grab; user-select: none; }
+  .view.dragging { cursor: grabbing; }
+  .stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .stage img { position: absolute; left: 0; top: 0; display: block; image-rendering: auto; }
+  .checker { background-color: #fff; background-image:
+      linear-gradient(45deg, #ddd 25%, transparent 25%), linear-gradient(-45deg, #ddd 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #ddd 75%), linear-gradient(-45deg, transparent 75%, #ddd 75%);
+      background-size: 16px 16px; background-position: 0 0, 0 8px, 8px -8px, -8px 0; }
+  .split { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); cursor: ew-resize; z-index: 3; }
+  .split::after { content: "◀ ▶"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+                  background: var(--accent); color: var(--accent-ink); font-size: 10px; padding: 4px 6px; border-radius: 10px; white-space: nowrap; }
+  .tag { position: absolute; top: 10px; z-index: 4; background: rgba(0,0,0,.6); color: #fff; font-size: 11.5px; padding: 3px 8px; border-radius: 10px; pointer-events: none; }
+  .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); text-align: center; pointer-events: none; }
+  .busy { position: absolute; right: 14px; bottom: 14px; z-index: 5; background: var(--panel); border: 1px solid var(--line);
+          border-radius: 8px; padding: 6px 12px; font-size: 12.5px; display: none; }
+  @media (max-width: 760px) {
+    body { grid-template-columns: 1fr; grid-template-rows: auto 70vh; }
+    aside { border-right: 0; border-bottom: 1px solid var(--line); }
+  }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Vector Tracer</h1>
+  <div class="sub">Photo or artwork → editable vector (SVG). Free, runs on this PC.</div>
+
+  <div class="drop" id="drop"><b>Drop an image here</b>or click to choose · or paste (Ctrl+V)</div>
+  <input type="file" id="file" accept="image/*" hidden>
+  <div class="warn" id="warn" hidden></div>
+
+  <div class="field">
+    <label for="preset">What to make</label>
+    <select id="preset"></select>
+    <div class="hint" id="presetHint"></div>
+  </div>
+
+  <div id="gPhoto">
+    <div class="field">
+      <label for="lines">Line detail <span id="linesV">50</span></label>
+      <input type="range" id="lines" min="0" max="100" value="50">
+      <div class="hint">Lower = only the main outlines. Higher = more small lines.</div>
+    </div>
+    <div class="field">
+      <label for="weight">Line thickness <span id="weightV">30</span></label>
+      <input type="range" id="weight" min="0" max="100" value="30">
+    </div>
+    <div class="field" id="gShadows">
+      <label for="shadows">Solid black areas <span id="shadowsV">50</span></label>
+      <input type="range" id="shadows" min="0" max="100" value="50">
+      <div class="hint">0 = lines only. Higher = more shadow filled black.</div>
+    </div>
+    <label class="check" id="gHatch"><input type="checkbox" id="hatch"> Pen hatching in the mid-tones</label>
+    <label class="check" id="gSketch"><input type="checkbox" id="sketch"> Sketch style (looser, lighter lines)</label>
+  </div>
+
+  <label class="check" id="gStrokes"><input type="checkbox" id="strokes"> Lines as single strokes (easier to edit)</label>
+
+  <div class="field" id="gColors">
+    <label for="colors">Colours <span id="colorsV">preset</span></label>
+    <input type="range" id="colors" min="0" max="64" value="0">
+    <div class="hint">0 = use the preset. More colours = more detail, bigger file.</div>
+  </div>
+
+  <div class="field" id="gNoise">
+    <label for="noise">Ignore specks smaller than <span id="noiseV">preset</span></label>
+    <input type="range" id="noise" min="0" max="200" value="0">
+    <div class="hint">Higher = cleaner, fewer tiny shapes.</div>
+  </div>
+
+  <div class="field" id="gCorners">
+    <label for="corners">Corners <span id="cornersV">60°</span></label>
+    <input type="range" id="corners" min="10" max="150" value="60">
+    <div class="hint">Lower = more sharp corners, higher = rounder curves.</div>
+  </div>
+
+  <div class="field" id="gSmooth">
+    <label>Smooth edges</label>
+    <div class="seg" id="smooth">
+      <button data-v="auto" class="on">Auto</button><button data-v="off">Off (fast)</button><button data-v="on">On</button>
+    </div>
+    <div class="hint">"On" traces at 3× size: smoother thin lines, slower.</div>
+  </div>
+
+  <label class="check"><input type="checkbox" id="transparent"> Transparent background</label>
+
+  <button class="btn" id="save" disabled>Save SVG</button>
+  <button class="btn ghost" id="retrace" disabled>Trace again</button>
+  <div class="err" id="err"></div>
+
+  <div class="stats" id="stats" hidden></div>
+</aside>
+
+<main>
+  <div class="bar">
+    <div class="seg" id="mode">
+      <button data-v="split" class="on">Compare</button><button data-v="vector">Vector</button><button data-v="outline">Outlines</button><button data-v="original">Original</button>
+    </div>
+    <span class="grow"></span>
+    <span class="muted" id="zoomV">100%</span>
+    <button class="btn ghost" style="width:auto;margin:0;padding:6px 12px" id="fit">Fit</button>
+  </div>
+  <div class="view" id="view">
+    <div class="empty" id="empty">Drop a photo or artwork to start.<br>Scroll to zoom · drag to move.</div>
+    <div class="stage" id="stage">
+      <img id="imgOrig" alt="">
+      <img id="imgVec" alt="" class="checker">
+    </div>
+    <div class="split" id="split" hidden></div>
+    <span class="tag" id="tagL" style="left:10px" hidden>Original</span>
+    <span class="tag" id="tagR" style="right:10px" hidden>Vector</span>
+    <div class="busy" id="busy">Working…</div>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const S = { image: null, name: "image", w: 0, h: 0, svg: "", mode: "split", smooth: "auto",
+            zoom: 1, x: 0, y: 0, split: .5, seq: 0, presets: [], used: null, ai: false };
+const HINTS = {
+  auto: "Looks at the image and chooses: photo → ink drawing, logo / flat art → clean shapes, many colours → colour trace, drawing → black & white.",
+  ink: "Redraws the photo as a black ink drawing: thin even lines, solid blacks, white detail lines inside the black. A small or blurry photo is enlarged and sharpened first.",
+  cartoon: "Redraws the photo as flat colour areas with thin drawn lines and solid blacks on top. A small or blurry photo is enlarged and sharpened first.",
+  trace16: "Follows the photo's colour areas, the job Illustrator's Image Trace (16 Colors) does: every area is one shape, single lines in Outline view. Takes well under a second. \"Smooth edges: On\" keeps thin details (a mesh, small letters) better, with more points.",
+  trace_hi: "The same trace with as many colours as the photo needs: closest to the photo, many more shapes and a bigger file.",
+  lineart: "For a drawing, scan or AI line art that is already black & white. Keeps thin lines and hatching.",
+  illustration: "For flat artwork with many colours (posters, AI illustrations).",
+  logo: "For logos: few clean colours, soft edge pixels removed.",
+  clean: "Rebuilds the shapes instead of following the pixels: exact lines, true circles, sharp corners, few points. For logos and flat art. Very small text can come out uneven; slow on big detailed pictures."
+};
+
+// ---------- presets
+fetch("/presets").then(r => r.json()).then(d => {
+  S.presets = d.presets; S.ai = d.ai; S.sharp = d.sharp;
+  $("preset").innerHTML = d.presets.map(p => `<option value="${p.id}">${p.label}</option>`).join("");
+  syncUi();
+});
+function presetObj() { return S.presets.find(p => p.id === $("preset").value) || {}; }
+function modeNow() { const p = presetObj(); return p.mode === "auto" ? (S.used ? S.used.mode : "auto") : p.mode; }
+function syncUi() {
+  const p = presetObj(), m = modeNow();
+  $("presetHint").textContent = HINTS[p.id] || "";
+  $("gPhoto").hidden = !(m === "ink" || m === "cartoon" || m === "auto");
+  $("gHatch").hidden = $("gSketch").hidden = m === "cartoon";
+  $("gStrokes").hidden = !(m === "ink" || m === "cartoon" || m === "auto");   // only photo redraws (see engine.py)
+  smallNote();
+  $("gColors").hidden = !(m === "color" || m === "cartoon" || m === "trace");
+  $("gSmooth").hidden = !(m === "color" || m === "bw" || m === "trace");
+  // the Clean method and the photo redraws decide these from the picture
+  $("gNoise").hidden = m === "clean" || m === "ink" || m === "cartoon";
+  $("gCorners").hidden = $("gNoise").hidden || m === "trace";
+  $("colorsV").textContent = +$("colors").value ? $("colors").value : `preset (${p.max_colors || "auto"})`;
+  $("noiseV").textContent = +$("noise").value ? `${$("noise").value} px` : "preset";
+  $("cornersV").textContent = `${$("corners").value}°`;
+  for (const id of ["lines", "weight", "shadows"]) $(id + "V").textContent = $(id).value;
+}
+
+// A small picture: a photo is enlarged and sharpened by the tool itself before it is redrawn; for a logo or
+// a drawing nothing can be added, so the old advice stays.
+function smallNote() {
+  const m = modeNow();
+  const small = S.image && Math.max(S.w, S.h) < 700 && m !== "auto";   // auto: wait until the tool has chosen
+  $("warn").hidden = !small;
+  if (!small) return;
+  const photo = (m === "ink" || m === "cartoon") && S.sharp;
+  $("warn").textContent = photo
+    ? `Small picture (${S.w}×${S.h} px): it is enlarged and sharpened first, then redrawn. Details that are not in the picture (small letters, fine mesh) cannot come back; a bigger picture still gives more.`
+    : `Small image (${S.w}×${S.h} px). The result will be rough: fine details are not in the picture. Use an image at least 1000 px wide.`;
+}
+
+// ---------- loading an image
+$("drop").onclick = () => $("file").click();
+$("file").onchange = e => e.target.files[0] && loadFile(e.target.files[0]);
+["dragenter", "dragover"].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); $("drop").classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); $("drop").classList.remove("over"); }));
+document.addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f && f.type.startsWith("image/")) loadFile(f); });
+document.addEventListener("paste", e => {
+  const it = [...e.clipboardData.items].find(i => i.type.startsWith("image/"));
+  if (it) loadFile(it.getAsFile());
+});
+
+function loadFile(f) {
+  S.name = (f.name || "pasted").replace(/\.[^.]+$/, "");
+  const rd = new FileReader();
+  rd.onload = () => {
+    S.image = rd.result;
+    const im = new Image();
+    im.onload = () => { S.w = im.naturalWidth; S.h = im.naturalHeight; S.used = null;
+      $("imgOrig").src = S.image; $("empty").hidden = true; S.svg = ""; $("imgVec").removeAttribute("src");
+      smallNote();
+      sizeStage(); fit(); trace(); };
+    im.src = S.image;
+  };
+  rd.readAsDataURL(f);
+}
+
+// ---------- tracing
+let timer = null;
+function schedule() { syncUi(); clearTimeout(timer); timer = setTimeout(trace, 350); }
+["colors", "noise", "corners", "transparent", "lines", "weight", "shadows", "hatch", "strokes", "sketch"].forEach(id => $(id).addEventListener("input", schedule));
+$("preset").addEventListener("input", () => {        // a new preset brings its own corner setting
+  $("corners").value = presetObj().corner_threshold ?? 60; S.used = null; schedule();
+});
+$("smooth").onclick = e => { const b = e.target.closest("button"); if (!b) return;
+  [...$("smooth").children].forEach(x => x.classList.toggle("on", x === b)); S.smooth = b.dataset.v; schedule(); };
+$("retrace").onclick = trace;
+
+async function trace() {
+  if (!S.image) return;
+  const seq = ++S.seq;
+  $("busy").style.display = "block"; $("err").textContent = "";
+  const body = { image: S.image, preset: $("preset").value, colors: +$("colors").value,
+                 noise: +$("noise").value, corners: +$("corners").value,
+                 transparent: $("transparent").checked, smooth: S.smooth,
+                 lines: +$("lines").value, weight: +$("weight").value, shadows: +$("shadows").value,
+                 hatch: $("hatch").checked, strokes: $("strokes").checked, sketch: $("sketch").checked };
+  const t0 = performance.now();
+  try {
+    const r = await fetch("/trace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const out = await r.json();
+    if (seq !== S.seq) return;                       // a newer request is running
+    if (!r.ok) throw new Error(out.error || r.statusText);
+    S.svg = out.svg; S.used = out.stats; showVector(); showStats(out, (performance.now() - t0) / 1000); syncUi();
+    $("save").disabled = $("retrace").disabled = false;
+  } catch (e) {
+    if (seq === S.seq) $("err").textContent = "Could not trace: " + e.message;
+  } finally {
+    if (seq === S.seq) $("busy").style.display = "none";
+  }
+}
+
+function svgUrl(svg) { return URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })); }
+function outlineSvg(svg) {
+  const css = "<style>path{fill:none!important;stroke:#1f6feb;stroke-width:1px;vector-effect:non-scaling-stroke}rect{fill:#fff}</style>";
+  return svg.replace(/(<svg[^>]*>)/, "$1" + css);
+}
+let lastUrl = null;
+function showVector() {
+  if (!S.svg) return;
+  if (lastUrl) URL.revokeObjectURL(lastUrl);
+  lastUrl = svgUrl(S.mode === "outline" ? outlineSvg(S.svg) : S.svg);
+  $("imgVec").src = lastUrl;
+  applyMode();
+}
+
+function showStats(o, wall) {
+  const s = o.stats, t = o.timings;
+  const how = s.lines === "ai" ? "AI line model" : s.lines === "classic" ? "classic lines (AI model not installed)" : "";
+  $("stats").hidden = false;
+  $("stats").innerHTML = `
+    <div><span>Made as</span><b>${o.picked_label}${o.auto ? " (auto)" : ""}</b></div>
+    <div><span>Time</span><b>${t.total.toFixed(2)} s</b></div>
+    <div><span>Image</span><span>${s.size}${s.work ? ` · drawn at ${s.work}` : ""}</span></div>
+    ${s.sharpened ? `<div><span>Sharpened first</span><span>enlarged to ${s.sharpened}</span></div>` : ""}
+    ${how ? `<div><span>Lines by</span><span>${how}</span></div>` : ""}
+    <div><span>Shapes (paths)</span><span>${s.paths.toLocaleString()}</span></div>
+    ${s.strokes ? `<div><span>Single strokes</span><span>${s.strokes.toLocaleString()}</span></div>` : ""}
+    <div><span>Anchor points</span><span>${s.points.toLocaleString()}</span></div>
+    <div><span>SVG size</span><span>${s.kb >= 1024 ? (s.kb / 1024).toFixed(1) + " MB" : s.kb + " KB"}</span></div>
+    <div><span>Colours</span><span>${o.palette.length}</span></div>
+    <div class="sw">${o.palette.map(c => `<i style="background:${c}" title="${c} (click to copy)" data-c="${c}"></i>`).join("")}</div>`;
+  $("stats").querySelectorAll("i").forEach(i => i.onclick = () => navigator.clipboard?.writeText(i.dataset.c));
+}
+
+$("save").onclick = () => {
+  const a = document.createElement("a");
+  a.href = svgUrl(S.svg); a.download = `${S.name}_vector.svg`; a.click();
+};
+
+// ---------- view modes, zoom, pan, split
+$("mode").onclick = e => { const b = e.target.closest("button"); if (!b) return;
+  [...$("mode").children].forEach(x => x.classList.toggle("on", x === b)); S.mode = b.dataset.v; showVector(); applyMode(); };
+
+function sizeStage() {
+  for (const id of ["imgOrig", "imgVec"]) { $(id).style.width = S.w + "px"; $(id).style.height = S.h + "px"; }
+  $("stage").style.width = S.w + "px"; $("stage").style.height = S.h + "px";
+}
+function applyTransform() {
+  $("stage").style.transform = `translate(${S.x}px, ${S.y}px) scale(${S.zoom})`;
+  $("zoomV").textContent = Math.round(S.zoom * 100) + "%";
+  applyMode();
+}
+function applyMode() {
+  const split = S.mode === "split" && S.svg;
+  $("imgOrig").style.display = S.mode === "vector" || S.mode === "outline" ? "none" : "block";
+  $("imgVec").style.display = S.mode === "original" || !S.svg ? "none" : "block";
+  $("imgVec").classList.toggle("checker", S.mode !== "outline");
+  $("imgVec").style.background = S.mode === "outline" ? "#fff" : "";
+  $("split").hidden = $("tagL").hidden = $("tagR").hidden = !split;
+  if (split) {
+    const vw = $("view").clientWidth, px = S.split * vw;
+    $("split").style.left = px + "px";
+    const cut = Math.max(0, Math.min(S.w, (px - S.x) / S.zoom));
+    $("imgVec").style.clipPath = `inset(0 0 0 ${cut}px)`;
+  } else $("imgVec").style.clipPath = "none";
+}
+function fit() {
+  if (!S.w) return;
+  const v = $("view"), pad = 24;
+  S.zoom = Math.min((v.clientWidth - pad * 2) / S.w, (v.clientHeight - pad * 2) / S.h, 4);
+  S.x = (v.clientWidth - S.w * S.zoom) / 2; S.y = (v.clientHeight - S.h * S.zoom) / 2;
+  applyTransform();
+}
+$("fit").onclick = fit;
+window.addEventListener("resize", fit);
+
+$("view").addEventListener("wheel", e => {
+  if (!S.w) return; e.preventDefault();
+  const r = $("view").getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  const nz = Math.min(40, Math.max(0.05, S.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
+  S.x = mx - (mx - S.x) * nz / S.zoom; S.y = my - (my - S.y) * nz / S.zoom; S.zoom = nz;
+  applyTransform();
+}, { passive: false });
+
+let drag = null;
+$("view").addEventListener("pointerdown", e => {
+  const onSplit = e.target === $("split");
+  drag = { split: onSplit, sx: e.clientX, sy: e.clientY, x: S.x, y: S.y };
+  $("view").setPointerCapture(e.pointerId); if (!onSplit) $("view").classList.add("dragging");
+});
+$("view").addEventListener("pointermove", e => {
+  if (!drag) return;
+  if (drag.split) { const r = $("view").getBoundingClientRect();
+    S.split = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); applyMode(); }
+  else { S.x = drag.x + e.clientX - drag.sx; S.y = drag.y + e.clientY - drag.sy; applyTransform(); }
+});
+$("view").addEventListener("pointerup", () => { drag = null; $("view").classList.remove("dragging"); });
+</script>
+</body>
+</html>

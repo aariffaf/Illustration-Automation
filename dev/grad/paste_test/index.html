@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New Method Test</title>
+<style>
+:root{--bg:#f6f5f2;--panel:#fff;--ink:#1d1d1f;--muted:#6b6b70;--line:#dcdad5;--accent:#2f6f5e;--warn:#b5462f}
+@media (prefers-color-scheme: dark){:root{--bg:#18181a;--panel:#232326;--ink:#ececee;--muted:#a0a0a6;--line:#3a3a3e;--accent:#6fc2a8;--warn:#e8846c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,Segoe UI,Arial,sans-serif}
+header{padding:14px 16px 6px}h1{font-size:19px;margin:0 0 4px}p.sub{margin:0;color:var(--muted)}
+.bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:10px 16px}
+.drop{flex:1 1 320px;border:2px dashed var(--line);border-radius:10px;padding:14px;text-align:center;color:var(--muted);cursor:pointer;background:var(--panel)}
+.drop b{color:var(--ink);display:block}.drop.over{border-color:var(--accent)}
+.opts{display:flex;flex-direction:column;gap:6px;font-size:14px}.opts select{font:inherit;padding:3px 6px}
+.pics{gap:8px}
+.soft span{margin-right:6px}.soft button{margin-right:4px}
+.toplink{float:right;font-size:14px;color:var(--accent)}
+.pics button,.zoom button,.dl a{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:5px 10px;border-radius:7px;cursor:pointer;font:13px/1.4 system-ui,Segoe UI,Arial,sans-serif;text-decoration:none}
+.pics button.on,.zoom button.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);font-weight:600}
+.pics button small{color:var(--muted);font-weight:400;margin-left:6px}
+.slider{display:flex;align-items:center;gap:10px}.slider input{width:260px;accent-color:var(--accent)}
+.ticks{display:flex;justify-content:space-between;width:260px;font-size:12px;color:var(--muted)}
+.lvl{font-weight:700;color:var(--accent);min-width:130px}
+.panes{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:6px 16px 16px}
+@media (max-width:760px){.panes{grid-template-columns:1fr}.slider input,.ticks{width:200px}}
+.pane{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.pane .t{padding:7px 11px;border-bottom:1px solid var(--line);font-size:13px;display:flex;justify-content:space-between;gap:8px}
+.view{position:relative;height:66vh;overflow:hidden;cursor:grab;background:#fff;touch-action:none}
+.view img{position:absolute;max-width:none;user-select:none;-webkit-user-drag:none}
+.wait[hidden]{display:none}
+.wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#6b6b70;font-size:15px;text-align:center;padding:20px}
+.stats{color:var(--muted)}
+.steps{font-size:13px;color:var(--muted);padding:0 16px}.steps span{margin-right:14px}.steps .ok{color:var(--accent)}.steps .now{color:var(--ink);font-weight:600}.steps .bad{color:var(--warn)}
+.err{color:var(--warn);padding:0 16px;font-size:14px}
+.dl a.main{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+@media (prefers-color-scheme: dark){.dl a.main{color:#111}}
+footer{padding:0 16px 18px;color:var(--muted);font-size:13px}
+</style></head><body>
+<header><a class="toplink" href="/regress/" target="_blank">Test set: before / after check →</a><h1>New method: paste and test</h1>
+<p class="sub">The same pipeline as Saturday's 24-object test. Paste images (Ctrl+V) or drop them here. Each one goes through Today → object parts → New Smooth → Balanced → Detailed, and each level shows as soon as it's ready.</p></header>
+<div class="bar">
+  <div class="drop" id="drop"><b>Ctrl+V to paste · drop files · or click to choose</b>You can paste several files at once; they wait in line.</div>
+  <input type="file" id="file" accept="image/*" multiple hidden>
+  <div class="opts">
+    <label><input type="checkbox" id="parts" checked> Object parts (as Saturday, about +80 s per image)</label>
+    <label>Largest size <select id="size"><option value="1400" selected>1400 px (more detail)</option><option value="1000">1000 px (as Saturday, faster)</option><option value="1800">1800 px (most detail, slowest)</option></select></label>
+    <label><input type="checkbox" id="enlarge"> AI-enlarge small pictures (under 700 px): sharper, much slower</label>
+    <label><input type="checkbox" id="repair" checked> Put back fine detail (Balanced / Detailed): leaves, feathers, grain</label>
+  </div>
+</div>
+<div class="err" id="err"></div>
+<div class="bar pics" id="pics"></div>
+<div class="bar">
+  <div class="slider"><span>Detail</span><div><input id="lv" type="range" min="0" max="3" step="1" value="2">
+  <div class="ticks"><span>Today</span><span>Smooth</span><span>Bal.</span><span>Detail</span></div></div>
+  <span class="lvl" id="lvname"></span></div>
+  <div class="zoom soft" id="soft"><span>Softness</span></div>
+  <div class="zoom" id="zoom"></div>
+  <div class="dl"><a id="dlai" class="main" download>Download for Illustrator</a> <a id="dl" download>Browser version (soft shading)</a></div>
+</div>
+<div class="steps" id="steps"></div>
+<div class="panes">
+  <div class="pane"><div class="t"><b>Original</b><span class="stats" id="st0">pixels</span></div><div class="view" id="v0"><img id="i0" alt=""><div class="wait" id="w0">Paste an image to start.</div></div></div>
+  <div class="pane"><div class="t"><b id="vt">Vector</b><span class="stats" id="st"></span></div><div class="view" id="v1"><img id="i1" alt=""><div class="wait" id="w1"></div></div></div>
+</div>
+<footer>Today = the app's current "Photo → trace, 16 colours". New = the new method (smooth gradients, sharp letters, soft shading with crisp edges). Balanced and Detailed also add thin pen lines and fine brush streaks. "Keep size" works like Saturday: pictures over 1000 px are reduced, smaller ones stay as they are. The enlarge options AI-enlarge pictures under 700 px first. Results are kept in dev\grad\paste_test\jobs. Softness: Off = no blur, and the Illustrator file looks exactly like the page. Light and Strong blur smooth areas; Illustrator can't show that blur, so "Download for Illustrator" gives the shapes without it, and "Browser version" keeps it.</footer>
+<script>
+const $ = id => document.getElementById(id);
+const LV = [["trace16","Today (app, 16 colours)"],["N_smooth","New Smooth"],["N_balanced","New Balanced"],["N_detailed","New Detailed"]];
+const STEPN = {trace16:"Today", parts:"Object parts", N_smooth:"Smooth", N_balanced:"Balanced", N_detailed:"Detailed"};
+let JOBS = [], NOW = 0, cur = null, zoom = 1, cx = .5, cy = .5, shown = "";
+let soft = "off"; try { soft = localStorage.getItem("soft") || "off"; } catch (e) {}
+for (const [k, t] of [["off","Off"],["light","Light"],["strong","Strong (Saturday)"]]) {
+  const b = document.createElement("button"); b.textContent = t; b.dataset.s = k;
+  b.onclick = () => { soft = k; try { localStorage.setItem("soft", k); } catch (e) {} shown = ""; show(); };
+  $("soft").appendChild(b);
+}
+
+// ---- adding images
+$("drop").onclick = () => $("file").click();
+$("file").onchange = e => { [...e.target.files].forEach(send); e.target.value = ""; };
+["dragenter","dragover"].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); $("drop").classList.add("over"); }));
+["dragleave","drop"].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); $("drop").classList.remove("over"); }));
+document.addEventListener("drop", e => [...e.dataTransfer.files].filter(f => f.type.startsWith("image/")).forEach(send));
+document.addEventListener("paste", e => {
+  let fs = [...(e.clipboardData.files || [])].filter(f => f.type.startsWith("image/"));
+  if (!fs.length) fs = [...e.clipboardData.items].filter(i => i.type.startsWith("image/")).map(i => i.getAsFile()).filter(Boolean);
+  if (!fs.length) { $("err").textContent = "Nothing to paste: copy an image file (PNG, JPG, WEBP) or a picture first."; return; }
+  fs.forEach(send);
+});
+function send(f) {
+  $("err").textContent = "";
+  const rd = new FileReader();
+  rd.onload = async () => {
+    try {
+      const r = await fetch("/job", {method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({image: rd.result, name: (f.name || "pasted").replace(/\.[^.]+$/, ""), parts: $("parts").checked, size: +$("size").value, enlarge: $("enlarge").checked, repair: $("repair").checked})});
+      const j = await r.json();
+      if (!r.ok) { $("err").textContent = j.error || "Upload failed"; return; }
+      cur = j.id; zoom = 1; cx = cy = .5; shown = ""; poll();
+    } catch (e) { $("err").textContent = "The test server is not answering. Start it again from the desktop icon."; }
+  };
+  rd.readAsDataURL(f);
+}
+
+// ---- status
+async function poll() {
+  try { const r = await fetch("/jobs"); const j = await r.json(); JOBS = j.jobs; NOW = j.now; } catch (e) { return; }
+  if (!cur && JOBS.length) cur = JOBS[JOBS.length - 1].id;
+  drawList(); show();
+}
+setInterval(poll, 1500); poll();
+
+function drawList() {
+  const p = $("pics"); p.innerHTML = "";
+  for (const j of [...JOBS].reverse()) {
+    const b = document.createElement("button");
+    const tag = j.status === "done" ? "" : j.status === "queued" ? "waiting" : j.status === "running" ? "working…" : j.status;
+    b.innerHTML = esc(j.name) + (tag ? "<small>" + tag + "</small>" : "");
+    b.classList.toggle("on", j.id === cur);
+    b.onclick = () => { cur = j.id; zoom = 1; cx = cy = .5; shown = ""; show(); drawList(); };
+    p.appendChild(b);
+  }
+}
+function esc(s) { return s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+function show() {
+  const j = JOBS.find(x => x.id === cur); if (!j) return;
+  // steps line
+  const order = ["trace16","parts","N_smooth","N_balanced","N_detailed"];
+  $("steps").innerHTML = order.map(s => {
+    const d = j.done[s];
+    if (d && d.skipped) return `<span>${STEPN[s]}: off</span>`;
+    if (d && d.error) return `<span class="bad">${STEPN[s]}: failed</span>`;
+    if (d) return `<span class="ok">✓ ${STEPN[s]} ${d.time} s</span>`;
+    if (j.current === s) return `<span class="now">${STEPN[s]}… ${Math.round(NOW - j.step_started)} s</span>`;
+    return `<span>${STEPN[s]}</span>`;
+  }).join("") + (j.status === "queued" ? "<span>waiting for the image before it</span>" : "");
+  $("st0").textContent = j.w + "×" + j.h + " px" + (j.note ? " · " + j.note : "");
+  // pictures
+  const [f, name0] = LV[+$("lv").value], d0 = j.done[f];
+  [...$("soft").querySelectorAll("button")].forEach(b => b.classList.toggle("on", b.dataset.s === soft));
+  $("soft").style.visibility = f === "trace16" ? "hidden" : "visible";
+  let file = f, d = d0, name = name0;
+  if (f !== "trace16" && d0 && !d0.error) {
+    if (d0.softs) { file = f + "_" + soft; d = {...d0.softs[soft], time: d0.time}; name = name0 + ", softness " + soft; }
+    else { name = name0 + " (older run: Strong only)"; }
+  }
+  $("lvname").textContent = name0; $("vt").textContent = "Vector: " + name;
+  const key = j.id + "|" + file + "|" + (d ? "y" : "n");
+  if (key !== shown) {
+    shown = key;
+    $("i0").src = "/files/" + j.id + "/original.png"; $("w0").hidden = true;
+    if (d && !d.error) {
+      $("i1").src = "/files/" + j.id + "/" + file + ".svg?" + j.id; $("i1").hidden = false; $("w1").hidden = true;
+      $("dl").href = "/files/" + j.id + "/" + file + ".svg"; $("dl").download = j.name + "_" + file + "_browser.svg";
+      $("dlai").href = "/files/" + j.id + "/" + file + "_ai.svg"; $("dlai").download = j.name + "_" + file + "_illustrator.svg";
+      $("dlai").style.visibility = "visible";
+      $("dl").style.visibility = (file.endsWith("_off") || file === "trace16") ? "hidden" : "visible";   // Off: one file fits both
+    } else {
+      $("i1").hidden = true; $("w1").hidden = false; $("dl").style.visibility = $("dlai").style.visibility = "hidden";
+    }
+  }
+  if (d && d.error) { $("w1").textContent = "This level failed: " + d.error; $("st").textContent = ""; }
+  else if (d) $("st").textContent = d.objects + " objects" + (d.pen ? " (" + d.pen + " pen lines inside)" : "") + " · " + d.kb + " KB · " + d.time + " s";
+  else { $("st").textContent = ""; $("w1").textContent = j.status === "queued" ? "Waiting in line…" : name + " is being made… (see the steps above)"; }
+  place();
+}
+$("lv").oninput = () => { shown = ""; show(); };
+for (const z of [1,2,4,8]) { const b = document.createElement("button"); b.textContent = z + "×"; b.dataset.z = z; b.onclick = () => { zoom = z; place(); }; $("zoom").appendChild(b); }
+
+function place() {
+  const j = JOBS.find(x => x.id === cur); if (!j) return;
+  for (const i of [0,1]) {
+    const v = $("v" + i), im = $("i" + i);
+    const fit = Math.min(v.clientWidth / j.w, v.clientHeight / j.h);
+    const W = j.w * fit * zoom, H = j.h * fit * zoom;
+    im.style.width = W + "px"; im.style.height = H + "px";
+    im.style.left = (v.clientWidth / 2 - cx * W) + "px"; im.style.top = (v.clientHeight / 2 - cy * H) + "px";
+  }
+  [...$("zoom").children].forEach(b => b.classList.toggle("on", +b.dataset.z === zoom));
+}
+for (const i of [0,1]) {
+  const v = $("v" + i);
+  v.addEventListener("wheel", e => { e.preventDefault(); zoom = Math.min(16, Math.max(1, zoom * (e.deltaY < 0 ? 1.25 : 0.8))); place(); }, {passive:false});
+  let drag = null;
+  v.addEventListener("pointerdown", e => { drag = {x:e.clientX, y:e.clientY, cx, cy}; v.setPointerCapture(e.pointerId); v.style.cursor = "grabbing"; });
+  v.addEventListener("pointermove", e => { if (!drag) return; const j = JOBS.find(x => x.id === cur); if (!j) return;
+    const fit = Math.min(v.clientWidth / j.w, v.clientHeight / j.h);
+    cx = drag.cx - (e.clientX - drag.x) / (j.w * fit * zoom); cy = drag.cy - (e.clientY - drag.y) / (j.h * fit * zoom); place(); });
+  v.addEventListener("pointerup", () => { drag = null; v.style.cursor = "grab"; });
+}
+addEventListener("resize", place);
+</script></body></html>

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latest Results</title>
+<style>
+:root{--bg:#f6f5f2;--panel:#fff;--ink:#1d1d1f;--muted:#6b6b70;--line:#dcdad5;--accent:#2f6f5e}
+@media (prefers-color-scheme: dark){:root{--bg:#18181a;--panel:#232326;--ink:#ececee;--muted:#a0a0a6;--line:#3a3a3e;--accent:#6fc2a8}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,Segoe UI,Arial,sans-serif}
+header{padding:14px 16px 4px}h1{font-size:19px;margin:0 0 2px}p.sub{margin:0;color:var(--muted)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 16px}
+button{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:5px 11px;border-radius:7px;cursor:pointer;font:13px/1.4 system-ui,Segoe UI,Arial,sans-serif}
+button.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);font-weight:600}
+.panes{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:6px 16px 10px}
+@media (max-width:800px){.panes{grid-template-columns:1fr}}
+.pane{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.pane .t{padding:7px 11px;border-bottom:1px solid var(--line);font-size:13px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.view{position:relative;height:72vh;overflow:hidden;cursor:grab;background:#fff;touch-action:none}
+.view img{position:absolute;max-width:none;user-select:none;-webkit-user-drag:none}
+.muted{color:var(--muted)}
+footer{padding:0 16px 18px;color:var(--muted);font-size:13px}footer a{color:var(--accent)}
+</style></head><body>
+<header><h1>Latest result</h1><p class="sub" id="sub">Loading…</p></header>
+<div class="bar" id="lvls"></div>
+<div class="bar" id="pics"></div>
+<div class="panes">
+  <div class="pane"><div class="t"><b>Original</b><span class="muted" id="s0"></span></div><div class="view" id="v0"><img id="i0" alt=""></div></div>
+  <div class="pane"><div class="t"><b id="t1">Latest</b><span class="muted" id="s1"></span></div><div class="view" id="v1"><img id="i1" alt=""></div></div>
+</div>
+<footer>Scroll to zoom, drag to move (both follow). <a href="/regress/compare">Compare older versions</a></footer>
+<script>
+const $ = id => document.getElementById(id);
+const LEVELS = [["smooth","Smooth"],["balanced","Balanced"],["detailed","Detailed"]];
+const SOFT = "light";
+let S = null, run = "", pic = null, level = "balanced", zoom = 1, cx = .5, cy = .5;
+
+fetch("/regress/runs").then(r => r.json()).then(j => {
+  const names = Object.keys(j); if (!names.length) { $("sub").textContent = "No results yet."; return; }
+  run = names.reduce((a, b) => (j[b].mtime > j[a].mtime ? b : a));          // newest run only
+  S = j[run].scores;
+  const d = new Date(j[run].mtime * 1000);
+  $("sub").textContent = `Made ${d.toLocaleDateString()} ${d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"})} · new method with "put back fine detail" · softness Light`;
+  draw();
+});
+
+function draw() {
+  const pics = Object.keys(S); if (!pic) pic = pics[0];
+  $("lvls").innerHTML = ""; $("pics").innerHTML = "";
+  for (const [k, t] of LEVELS) { const b = document.createElement("button"); b.textContent = t; b.classList.toggle("on", k === level);
+    b.onclick = () => { level = k; draw(); }; $("lvls").appendChild(b); }
+  for (const p of pics) { const b = document.createElement("button"); b.textContent = p.replace(/_/g, " "); b.classList.toggle("on", p === pic);
+    b.onclick = () => { pic = p; zoom = 1; cx = cy = .5; draw(); }; $("pics").appendChild(b); }
+  const k = level + "_" + SOFT, r = S[pic][k];
+  $("i0").src = `/regress/runs/${run}/${pic}/original.png`;
+  $("i1").src = `/regress/runs/${run}/${pic}/${k}.svg`;
+  $("s0").textContent = `${S[pic].w}×${S[pic].h} px`;
+  $("t1").textContent = LEVELS.find(l => l[0] === level)[1];
+  $("s1").textContent = r ? `detail kept ${r["struct%"]}% · ${r.time} s · ${r.kb} KB` : "missing";
+  place();
+}
+function place() {
+  const p = S[pic];
+  for (const i of [0, 1]) {
+    const v = $("v" + i), im = $("i" + i);
+    const fit = Math.min(v.clientWidth / p.w, v.clientHeight / p.h), W = p.w * fit * zoom, H = p.h * fit * zoom;
+    im.style.width = W + "px"; im.style.height = H + "px";
+    im.style.left = (v.clientWidth / 2 - cx * W) + "px"; im.style.top = (v.clientHeight / 2 - cy * H) + "px";
+  }
+}
+for (const i of [0, 1]) {
+  const v = $("v" + i);
+  v.addEventListener("wheel", e => { e.preventDefault(); zoom = Math.min(16, Math.max(1, zoom * (e.deltaY < 0 ? 1.25 : 0.8))); place(); }, {passive: false});
+  let drag = null;
+  v.addEventListener("pointerdown", e => { drag = {x: e.clientX, y: e.clientY, cx, cy}; v.setPointerCapture(e.pointerId); });
+  v.addEventListener("pointermove", e => { if (!drag) return; const p = S[pic], fit = Math.min(v.clientWidth / p.w, v.clientHeight / p.h);
+    cx = drag.cx - (e.clientX - drag.x) / (p.w * fit * zoom); cy = drag.cy - (e.clientY - drag.y) / (p.h * fit * zoom); place(); });
+  v.addEventListener("pointerup", () => drag = null);
+}
+addEventListener("resize", () => S && place());
+</script></body></html>

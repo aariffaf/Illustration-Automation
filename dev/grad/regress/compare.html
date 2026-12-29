@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test Set Check</title>
+<style>
+:root{--bg:#f6f5f2;--panel:#fff;--ink:#1d1d1f;--muted:#6b6b70;--line:#dcdad5;--accent:#2f6f5e;--bad:#b5462f;--good:#2f7d3a}
+@media (prefers-color-scheme: dark){:root{--bg:#18181a;--panel:#232326;--ink:#ececee;--muted:#a0a0a6;--line:#3a3a3e;--accent:#6fc2a8;--bad:#e8846c;--good:#7fcf8a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,Segoe UI,Arial,sans-serif}
+header{padding:14px 16px 6px}h1{font-size:19px;margin:0 0 4px}p.sub{margin:0;color:var(--muted);max-width:1100px}
+.bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:8px 16px}
+button,select{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:5px 10px;border-radius:7px;cursor:pointer;font:13px/1.4 system-ui,Segoe UI,Arial,sans-serif}
+button.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);font-weight:600}
+button.worse{border-color:var(--bad);color:var(--bad)}
+.grp{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.grp b{font-size:13px;margin-right:2px}
+.panes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:6px 16px 10px}
+@media (max-width:900px){.panes{grid-template-columns:1fr}}
+.pane{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.pane .t{padding:7px 11px;border-bottom:1px solid var(--line);font-size:13px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.view{position:relative;height:58vh;overflow:hidden;cursor:grab;background:#fff;touch-action:none}
+.view img{position:absolute;max-width:none;user-select:none;-webkit-user-drag:none}
+.muted{color:var(--muted)}
+.tablewrap{padding:4px 16px 18px;overflow-x:auto}
+table{border-collapse:collapse;font-size:13px;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+th,td{padding:5px 9px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:600}tr.sel td{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+td.bad{color:var(--bad);font-weight:600}td.good{color:var(--good)}
+tr{cursor:pointer}
+footer{padding:0 16px 18px;color:var(--muted);font-size:13px;max-width:1100px}
+</style></head><body>
+<header><h1>Test set: before / after check</h1>
+<p class="sub">The same pictures every time. A change is kept only if no picture gets worse. Compare any two versions: pick a run and a softness for A and for B. Scroll to zoom, drag to move (all three follow). In the table, red means B is worse than A, green means better.</p></header>
+<div class="bar">
+  <div class="grp"><b>A</b><select id="runA"></select><span id="softA"></span></div>
+  <div class="grp"><b>B</b><select id="runB"></select><span id="softB"></span></div>
+  <div class="grp"><b>Level</b><span id="lvls"></span></div>
+</div>
+<div class="bar grp" id="pics"></div>
+<div class="panes">
+  <div class="pane"><div class="t"><b>Original</b><span class="muted" id="s0"></span></div><div class="view" id="v0"><img id="i0" alt=""></div></div>
+  <div class="pane"><div class="t"><b id="tA">A</b><span class="muted" id="sA"></span></div><div class="view" id="v1"><img id="i1" alt=""></div></div>
+  <div class="pane"><div class="t"><b id="tB">B</b><span class="muted" id="sB"></span></div><div class="view" id="v2"><img id="i2" alt=""></div></div>
+</div>
+<div class="tablewrap"><table id="tbl"></table></div>
+<footer>Scores (measured against the original): edges kept % (outlines), detail kept % (thin lines, folds, grain), colour error (lower is better), false edges % (hard steps where the photo is smooth, lower is better). Worse = edges or detail down more than 2 points, colour error up more than 0.5, or false edges up more than 0.1.</footer>
+<script>
+const $ = id => document.getElementById(id);
+const LEVELS = [["today","Today"],["smooth","Smooth"],["balanced","Balanced"],["detailed","Detailed"]];
+const SOFTS = [["off","Off"],["light","Light"],["strong","Strong"]];
+const COLS = [["geo_rec%","Edges kept %",+1,2],["struct%","Detail kept %",+1,2],["dE_calm","Colour error",-1,0.5],["false%","False edges %",-1,0.1]];
+let RUNS = {}, pic = null, level = "balanced", sA = "light", sB = "light", zoom = 1, cx = .5, cy = .5;
+
+function btns(el, items, get, set) {
+  el.innerHTML = "";
+  for (const [k, t] of items) { const b = document.createElement("button"); b.textContent = t; b.classList.toggle("on", get() === k); b.onclick = () => { set(k); draw(); }; el.appendChild(b); }
+}
+function key(s) { return level === "today" ? "today" : level + "_" + s; }
+
+fetch("/regress/runs").then(r => r.json()).then(j => {
+  RUNS = j; const names = Object.keys(RUNS);
+  if (!names.length) { document.querySelector(".sub").textContent = "No test-set runs yet."; return; }
+  for (const id of ["runA", "runB"]) { $(id).innerHTML = names.map(n => `<option>${n}</option>`).join(""); $(id).onchange = draw; }
+  // open on the latest check: step 1 (r1 = with "put back fine detail") against the same run without it (s1400)
+  $("runA").value = names.includes("s1400") ? "s1400" : names[0];
+  $("runB").value = names.includes("r1") ? "r1" : names[names.length - 1];
+  draw();
+});
+
+function draw() {
+  const A = RUNS[$("runA").value].scores, B = RUNS[$("runB").value].scores;
+  const pics = Object.keys(B).filter(p => A[p]);
+  if (!pic || !pics.includes(pic)) pic = pics[0];
+  btns($("softA"), SOFTS, () => sA, k => sA = k);
+  btns($("softB"), SOFTS, () => sB, k => sB = k);
+  btns($("lvls"), LEVELS, () => level, k => level = k);
+  $("softA").style.visibility = $("softB").style.visibility = level === "today" ? "hidden" : "visible";
+  const ka = key(sA), kb = key(sB);
+  // picture buttons, red when B is worse there
+  $("pics").innerHTML = "";
+  for (const p of pics) {
+    const b = document.createElement("button"); b.textContent = p.replace(/_/g, " ");
+    b.classList.toggle("on", p === pic); b.classList.toggle("worse", worseCols(A[p][ka], B[p][kb]).length > 0);
+    b.onclick = () => { pic = p; zoom = 1; cx = cy = .5; draw(); }; $("pics").appendChild(b);
+  }
+  const a = A[pic][ka], b = B[pic][kb];
+  $("i0").src = `/regress/runs/${$("runB").value}/${pic}/original.png`;
+  $("i1").src = `/regress/runs/${$("runA").value}/${pic}/${ka}.svg`;
+  $("i2").src = `/regress/runs/${$("runB").value}/${pic}/${kb}.svg`;
+  $("s0").textContent = `${B[pic].w}×${B[pic].h} px`;
+  $("tA").textContent = `A: ${$("runA").value} · ${label(ka)}`; $("tB").textContent = `B: ${$("runB").value} · ${label(kb)}`;
+  $("sA").textContent = a ? `${A[pic].w}×${A[pic].h} · ${a.time} s · ${a.kb} KB` : "missing";
+  $("sB").textContent = b ? `${b.time} s · ${b.kb} KB` : "missing";
+  table(A, B, pics, ka, kb);
+  place();
+}
+function label(k) { if (k === "today") return "Today"; const [l, s] = k.split("_"); return l[0].toUpperCase() + l.slice(1) + ", softness " + s; }
+function worseCols(a, b) { if (!a || !b) return []; return COLS.filter(([k, , dir, lim]) => (b[k] - a[k]) * dir < -lim).map(c => c[0]); }
+function table(A, B, pics, ka, kb) {
+  let h = "<tr><th>Picture</th>" + COLS.map(c => `<th>${c[1]}<br>A → B</th>`).join("") + "<th>Time s<br>A → B</th><th>KB<br>A → B</th></tr>";
+  for (const p of pics) {
+    const a = A[p][ka], b = B[p][kb]; if (!a || !b) continue;
+    h += `<tr data-p="${p}" class="${p === pic ? "sel" : ""}"><td>${p.replace(/_/g, " ")}</td>`;
+    for (const [k, , dir, lim] of COLS) {
+      const d = (b[k] - a[k]) * dir, cls = d < -lim ? "bad" : d > lim ? "good" : "";
+      h += `<td class="${cls}">${a[k]} → ${b[k]}</td>`;
+    }
+    h += `<td>${a.time} → ${b.time}</td><td>${a.kb} → ${b.kb}</td></tr>`;
+  }
+  $("tbl").innerHTML = h;
+  [...$("tbl").querySelectorAll("tr[data-p]")].forEach(r => r.onclick = () => { pic = r.dataset.p; zoom = 1; cx = cy = .5; draw(); });
+}
+function place() {
+  const p = RUNS[$("runB").value].scores[pic]; if (!p) return;
+  for (const i of [0, 1, 2]) {
+    const v = $("v" + i), im = $("i" + i);
+    const fit = Math.min(v.clientWidth / p.w, v.clientHeight / p.h), W = p.w * fit * zoom, H = p.h * fit * zoom;
+    im.style.width = W + "px"; im.style.height = H + "px";
+    im.style.left = (v.clientWidth / 2 - cx * W) + "px"; im.style.top = (v.clientHeight / 2 - cy * H) + "px";
+  }
+}
+for (const i of [0, 1, 2]) {
+  const v = $("v" + i);
+  v.addEventListener("wheel", e => { e.preventDefault(); zoom = Math.min(16, Math.max(1, zoom * (e.deltaY < 0 ? 1.25 : 0.8))); place(); }, {passive: false});
+  let drag = null;
+  v.addEventListener("pointerdown", e => { drag = {x: e.clientX, y: e.clientY, cx, cy}; v.setPointerCapture(e.pointerId); });
+  v.addEventListener("pointermove", e => { if (!drag) return; const p = RUNS[$("runB").value].scores[pic];
+    const fit = Math.min(v.clientWidth / p.w, v.clientHeight / p.h);
+    cx = drag.cx - (e.clientX - drag.x) / (p.w * fit * zoom); cy = drag.cy - (e.clientY - drag.y) / (p.h * fit * zoom); place(); });
+  v.addEventListener("pointerup", () => drag = null);
+}
+addEventListener("resize", place);
+</script></body></html>

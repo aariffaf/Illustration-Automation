@@ -1,0 +1,13 @@
+{
+  "id": "YOUR_KAGGLE_USERNAME/vt-refine-full",
+  "title": "vt-refine-full",
+  "code_file": "run.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": ["YOUR_KAGGLE_USERNAME/vt-refine-mine"],
+  "competition_sources": [],
+  "kernel_sources": []
+}

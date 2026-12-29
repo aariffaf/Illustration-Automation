@@ -1,0 +1,9 @@
+numpy>=2.0
+pillow>=11.0
+opencv-python-headless>=4.10
+scipy>=1.14
+scikit-image>=0.24
+numba>=0.60
+resvg_py>=0.6
+vtracer>=0.6
+torch>=2.4          # CPU build is enough; used for Real-ESRGAN enlarge and optional MobileSAM
